@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>H4ck3rC4l Bellion</title>
+<style>
+  :root {
+    --glow: #00ff66;
+    --bg: #050505;
+  }
+  html,body { height:100%; margin:0; background:var(--bg); font-family:"Courier New",monospace; color:var(--glow);}
+  canvas#matrix { position:fixed; inset:0; z-index:0; }
+  .overlay { position:fixed; inset:0; z-index:1; pointer-events:none; background:linear-gradient(rgba(0,0,0,0) 0px, rgba(0,0,0,0.06) 1px); background-size:100% 4px; mix-blend-mode:overlay; opacity:0.25; }
+  .container { position:relative; z-index:2; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:20px; }
+  .calc { width:360px; background: linear-gradient(180deg, rgba(0,0,0,0.6), rgba(10,10,10,0.9)); border:2px solid rgba(0,255,102,0.2); box-shadow: 0 0 40px rgba(0,255,102,0.06), 0 10px 40px rgba(0,0,0,0.8); border-radius:12px; padding:16px; backdrop-filter: blur(2px); position:relative; overflow:hidden; }
+  .header { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:10px; }
+  .title { font-size:0.9rem; color:var(--glow); opacity:0.95; }
+  .mode { font-size:0.85rem; padding:6px 10px; border-radius:8px; border:1px solid rgba(0,255,102,0.15); cursor:pointer; background:transparent; color:var(--glow); }
+  #display { width:100%; height:56px; background:rgba(0,0,0,0.85); border:1px solid rgba(0,255,102,0.12); color:var(--glow); font-size:1.35rem; padding:8px 12px; text-align:right; border-radius:8px; box-shadow: inset 0 -8px 40px rgba(0,255,102,0.02); letter-spacing:0.6px; overflow-x:auto; animation: flick 2s infinite; }
+  @keyframes flick { 0%{opacity:1;}50%{opacity:0.92;transform:translateY(0);}100%{opacity:1;} }
+  .pad { margin-top:12px; display:grid; grid-template-columns: repeat(5, 1fr); gap:8px; }
+  button.key { background:transparent; border:1px solid rgba(0,255,102,0.08); color:var(--glow); padding:12px 8px; border-radius:8px; font-weight:700; font-size:0.98rem; cursor:pointer; transition: all 0.15s ease; }
+  button.key:hover { background:var(--glow); color:#000; box-shadow: 0 0 12px rgba(0,255,102,0.16); transform: translateY(-2px); }
+  .key.wide { grid-column: span 2; }
+  .key.accent { border-color: rgba(0,210,255,0.18); color: #00e5ff; }
+  .key.clear { color: #ff3b6b; border-color: rgba(255,59,107,0.14); }
+  .footer { margin-top:10px; font-size:0.75rem; color:rgba(0,255,102,0.7); display:flex; justify-content:space-between; align-items:center; }
+  .scan { position:absolute; inset:0; z-index:3; pointer-events:none; mix-blend-mode:overlay; opacity:0.12; background:linear-gradient(transparent 0%, rgba(0,0,0,0.18) 50%, transparent 100%); background-size:100% 3px; }
+  .glow-edge { position:absolute; inset:-20px; z-index:0; filter:blur(20px); opacity:0.08; pointer-events:none; }
+  @media (max-width:420px) { .calc { width:94%; padding:12px; } .pad { gap:6px; } button.key { padding:10px 6px; font-size:0.92rem; } #display { height:56px; font-size:1.05rem; } }
+  .panel { margin-top:12px; background:rgba(0,0,0,0.7); padding:10px; border-radius:8px; border:1px solid rgba(0,255,102,0.2); }
+  .panel h3 { margin:0 0 8px 0; font-size:0.85rem; }
+  .panel input, .panel select { width:100%; margin:4px 0 8px 0; padding:6px; border-radius:6px; border:1px solid rgba(0,255,102,0.3); background:#111; color:var(--glow); font-size:0.95rem; }
+  .panel table { width:100%; font-size:0.85rem; color:var(--glow); border-collapse:collapse; }
+  .panel td, .panel th { border:1px solid rgba(0,255,102,0.1); padding:4px; text-align:center; }
+</style>
+</head>
+<body>
+<canvas id="matrix"></canvas>
+<div class="overlay"></div>
+
+<div class="container">
+  <div class="calc" role="application" aria-label="Calculadora hacker científica">
+    <div class="header">
+      <div class="title">H4ck3rC4l Bellion — offline</div>
+      <button id="modeBtn" class="mode" onclick="toggleMode()">DEG</button>
+      <button class="mode" onclick="openHackGame()">JUGAR H4CK</button>
+    </div>
+
+    <input id="display" aria-live="polite" disabled value="0">
+
+    <div class="pad" id="pad">
+      <button class="key clear" onclick="clearAll()">CLR</button>
+      <button class="key" onclick="backspace()">⌫</button>
+      <button class="key" onclick="percent()">%</button>
+      <button class="key" onclick="pushToken('^','**')">^</button>
+      <button class="key" onclick="pushToken('/','/')">÷</button>
+
+      <button class="key" onclick="pushToken('7','7')">7</button>
+      <button class="key" onclick="pushToken('8','8')">8</button>
+      <button class="key" onclick="pushToken('9','9')">9</button>
+      <button class="key" onclick="pushToken('*','*')">×</button>
+      <button class="key" onclick="insertSqrt()">√</button>
+
+      <button class="key" onclick="pushToken('4','4')">4</button>
+      <button class="key" onclick="pushToken('5','5')">5</button>
+      <button class="key" onclick="pushToken('6','6')">6</button>
+      <button class="key" onclick="pushToken('-','-')">−</button>
+      <button class="key" onclick="insertPi()">π</button>
+
+      <button class="key" onclick="pushToken('1','1')">1</button>
+      <button class="key" onclick="pushToken('2','2')">2</button>
+      <button class="key" onclick="pushToken('3','3')">3</button>
+      <button class="key" onclick="pushToken('+','+')">+</button>
+      <button class="key" onclick="insertE()">e</button>
+
+      <button class="key" onclick="pushToken('0','0')">0</button>
+      <button class="key" onclick="pushToken('.','.')">.</button>
+      <button class="key wide accent" onclick="calculate()">=</button>
+      <button class="key" onclick="insertFunc('sin')">sin</button>
+      <button class="key" onclick="insertFunc('cos')">cos</button>
+
+      <button class="key" onclick="insertFunc('tan')">tan</button>
+      <button class="key" onclick="insertFunc('ln')">ln</button>
+      <button class="key" onclick="insertFunc('log')">log</button>
+      <button class="key" onclick="pushToken('(', '(')">(</button>
+      <button class="key" onclick="pushToken(')', ')')">)</button>
+    </div>
+
+    <div class="panel">
+      <h3>Conversión de Longitud</h3>
+      <input type="number" id="lengthInput" placeholder="Valor">
+      <select id="lengthUnit">
+        <option value="m">Metros</option>
+        <option value="cm">Centímetros</option>
+        <option value="km">Kilómetros</option>
+        <option value="yd">Yardas</option>
+      </select>
+      <button onclick="convertLength()">Convertir</button>
+      <div id="lengthResult"></div>
+    </div>
+
+    <div class="panel">
+      <h3>IMC</h3>
+      <input type="number" id="weightInput" placeholder="Peso (kg)">
+      <input type="number" id="heightInput" placeholder="Altura (m)">
+      <button onclick="calculateBMI()">Calcular IMC</button>
+      <div id="bmiResult"></div>
+    </div>
+
+    <div class="footer">
+      <div>Modo trig: <strong id="modeLabel">GRADOS</strong></div>
+      <div style="opacity:0.85">Tokens seguro · No requiere internet</div>
+    </div>
+
+    <div class="scan"></div>
+  </div>
+</div>
+
+<script>
+/* --- helpers trig/Math --- */
+function degSin(x){ return Math.sin(x * Math.PI / 180); }
+function degCos(x){ return Math.cos(x * Math.PI / 180); }
+function degTan(x){ return Math.tan(x * Math.PI / 180); }
+function log10(x){ return Math.log10 ? Math.log10(x) : Math.log(x) / Math.LN10; }
+function openHackGame() { window.open('index_hack.html', '_blank'); }
+
+/* --- token calculator --- */
+let tokens = [];
+let modeDeg = true;
+const displayEl = document.getElementById('display');
+const modeBtn = document.getElementById('modeBtn');
+const modeLabel = document.getElementById('modeLabel');
+
+function render(){ displayEl.value = tokens.map(t=>t.d).join('')||'0'; }
+function pushToken(d,e,type='other'){ tokens.push({d:String(d),e:String(e),type}); render(); }
+function clearAll(){ tokens = []; render(); }
+function backspace(){ if(tokens.length>0) tokens.pop(); render(); }
+function insertSqrt(){ pushToken('√(','Math.sqrt(','func'); }
+function insertPi(){ pushToken('π','Math.PI','const'); }
+function insertE(){ pushToken('e','Math.E','const'); }
+function insertFunc(name){
+  if(name==='sin') pushToken('sin(',modeDeg?'degSin(':'Math.sin(','func');
+  else if(name==='cos') pushToken('cos(',modeDeg?'degCos(':'Math.cos(','func');
+  else if(name==='tan') pushToken('tan(',modeDeg?'degTan(':'Math.tan(','func');
+  else if(name==='ln') pushToken('ln(','Math.log(','func');
+  else if(name==='log') pushToken('log(','log10(','func');
+}
+
+/* --- corrección porcentaje --- */
+function percent(){
+  if(tokens.length===0) return;
+  let last = tokens[tokens.length-1];
+  if(last.type==='num'){
+    last.e = `(${last.e}/100)`;
+    last.d += '%';
+  } else {
+    pushToken('%','/100','op');
+  }
+  render();
+}
+
+function toggleMode(){ modeDeg=!modeDeg; modeBtn.textContent=modeDeg?'DEG':'RAD'; modeLabel.textContent=modeDeg?'GRADOS':'RADIÁN'; }
+
+function safeEval(expr){ try{ const fn=new Function('return ('+expr+')'); return fn(); }catch(e){throw e;} }
+function calculate(){
+  if(tokens.length===0){ displayEl.value='0'; return; }
+  let evalStr = tokens.map(t=>t.e).join('');
+  let openSqrt = (evalStr.match(/Math\.sqrt\(/g)||[]).length;
+  let closeParen = (evalStr.match(/\)/g)||[]).length;
+  evalStr += ')'.repeat(Math.max(openSqrt-closeParen,0));
+  try{
+    const result = safeEval(evalStr);
+    if(typeof result==='number' && isFinite(result)){
+      const rounded=parseFloat(result.toPrecision(12)).toString();
+      tokens=[{d:rounded,e:rounded,type:'num'}];
+    } else tokens=[{d:String(result),e:String(result),type:'num'}];
+    render();
+  }catch(e){ displayEl.value='Error'; }
+}
+
+/* --- Matrix background --- */
+(function matrixRain(){
+  const canvas=document.getElementById('matrix'); const ctx=canvas.getContext('2d');
+  let width=canvas.width=innerWidth; let height=canvas.height=innerHeight;
+  const cols=Math.floor(width/12); const drops=Array(cols).fill(0);
+  const chars='01¥/<>[]{}()<>?!=+-*%$#@_^.:;abcdefghijklmnopqrstuvwxyz';
+  function draw(){
+    ctx.fillStyle='rgba(0,0,0,0.08)'; ctx.fillRect(0,0,width,height);
+    ctx.fillStyle='rgba(0,255,102,0.12)'; ctx.font='12px monospace';
+    for(let i=0;i<cols;i++){
+      const text=chars.charAt(Math.floor(Math.random()*chars.length));
+      ctx.fillText(text,i*12,drops[i]*12);
+      if(drops[i]*12>height && Math.random()>0.975) drops[i]=0;
+      drops[i]++;
+    }
+  }
+  let t; function loop(){ draw(); t=requestAnimationFrame(loop); }
+  loop();
+  addEventListener('resize',()=>{ cancelAnimationFrame(t); width=canvas.width=innerWidth; height=canvas.height=innerHeight; });
+})();
+
+/* --- keyboard --- */
+window.addEventListener('keydown',ev=>{
+  if(['INPUT','TEXTAREA'].includes(document.activeElement.tagName)) return;
+  const k=ev.key;
+  if(/^[0-9]$/.test(k)) { pushToken(k,k); ev.preventDefault(); }
+  else if(k==='Enter'){ calculate(); ev.preventDefault(); }
+  else if(k==='Backspace'){ backspace(); ev.preventDefault(); }
+  else if(k==='Escape'){ clearAll(); ev.preventDefault(); }
+  else if(k==='.'||k==='('||k===')'||k==='+'||k==='-'||k==='*'||k==='/'||k==='^'){
+    if(k==='^') pushToken('^','**'); else pushToken(k,k);
+    ev.preventDefault();
+  }
+});
+
+/* --- conversiones --- */
+function convertLength(){
+  const val=parseFloat(document.getElementById('lengthInput').value);
+  const unit=document.getElementById('lengthUnit').value;
+  if(isNaN(val)){ document.getElementById('lengthResult').textContent='Ingresa un número'; return; }
+  let m; 
+  switch(unit){
+    case 'm': m=val; break;
+    case 'cm': m=val/100; break;
+    case 'km': m=val*1000; break;
+    case 'yd': m=val*0.9144; break;
+  }
+  const res=`Metros: ${m} | Cm: ${m*100} | Km: ${m/1000} | Yardas: ${m/0.9144}`;
+  document.getElementById('lengthResult').textContent=res;
+}
+
+/* --- IMC --- */
+function calculateBMI(){
+  const w=parseFloat(document.getElementById('weightInput').value);
+  const h=parseFloat(document.getElementById('heightInput').value);
+  if(isNaN(w)||isNaN(h)||h===0){ document.getElementById('bmiResult').textContent='Valores inválidos'; return; }
+  const bmi=(w/(h*h)).toFixed(2);
+  document.getElementById('bmiResult').textContent=`IMC: ${bmi}`;
+}
+
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Kali-Lab CTF Educativo — Bellion</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  /* --- Layout base (respetando tu plantilla) --- */
+  html, body {
+    margin:0; padding:0; height:100%; width:100%; background:#1e1e2e;
+    font-family: monospace; color:#c8c8c8; display:flex;
+  }
+  #sidebar {
+    width: 280px; background:#2c2c3c; padding:18px; box-shadow: 0 0 10px #000;
+    overflow-y:auto; border-right:2px solid #333;
+  }
+  #terminal {
+    flex:1; padding:22px; overflow-y:auto; background:#2c2c3c; border-radius:0 15px 15px 0;
+    font-size:18px; line-height:1.5; box-shadow: inset 0 0 10px #000;
+    display:flex; flex-direction:column;
+  }
+  .prompt { color: #98c379; }
+  .command { color: #e06c75; }
+  .flag { color: #56b6c2; }
+  .tip { color: #c8c8c8; font-style: italic; }
+  .achievement { color: #d19a66; font-weight: bold; margin-bottom:6px; }
+  input {
+    background: transparent; border:none; outline:none; width:80%; color:#e06c75;
+    font-family: monospace; font-size:18px;
+  }
+  h2 { color:#61afef; font-size:16px; margin-top:0; }
+  #achievements { margin-top:10px; }
+
+  /* special effects */
+  .ransomware {
+    background:#330000; color:#ffdddd; padding:12px; border:2px solid #ff4444;
+    animation: blink 1s infinite; border-radius:6px;
+  }
+  @keyframes blink { 0%{opacity:1}50%{opacity:0.45}100%{opacity:1} }
+
+  .passwd { background:#0b0b0b; padding:10px; border-radius:6px; color:#8ef08e; border:1px solid #193219; }
+  .error { color:#ff7b7b; font-weight:700; }
+
+  /* overlay (for dramatic ransomware or big alerts) */
+  #overlay {
+    position:fixed; inset:0; display:none; z-index:9999;
+    background:rgba(0,0,0,0.8); backdrop-filter: blur(2px);
+    align-items:center; justify-content:center; flex-direction:column;
+    color:#fff;
+  }
+  #overlay .box {
+    background:#1b1b1b; padding:22px; border-radius:8px; border:2px solid #555; width:90%; max-width:720px;
+    text-align:center;
+  }
+  .links a { color:#61dafb; text-decoration:none; display:block; margin:6px 0; }
+
+  /* responsive */
+  @media (max-width:900px){
+    #sidebar { display:none; }
+    #terminal { border-radius:10px; padding:16px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<div id="sidebar" aria-label="Barra lateral">
+  <h2>Logros y XP</h2>
+  <div id="achievements">Ningún logro desbloqueado aún.</div>
+  <h2>Total XP</h2>
+  <div id="xp">0</div>
+
+  <h2 style="margin-top:14px">Comandos: Virus & Vulns</h2>
+  <div>
+    <div class="tip">virus [troyano|ransomware|keylogger|gusano]</div>
+    <div class="tip">vuln [xss|sql-injection|rce|path-traversal|misconfiguracion]</div>
+  </div>
+
+  <h2 style="margin-top:14px">Sígueme</h2>
+  <div class="links">
+    <a href="https://www.tiktok.com/@0bl1vionsec" target="_blank" rel="noopener">TikTok • @0bl1vionsec</a>
+    <a href="https://app.hackthebox.com/users/2155056" target="_blank" rel="noopener">HackTheBox • Perfil</a>
+    <a href="https://www.linkedin.com/in/uriel-vizguerra-parra-95b998351" target="_blank" rel="noopener">LinkedIn • Trabajo</a>
+    <a href="https://t.me/+IqG2SX5a_j1lMWNh" target="_blank" rel="noopener">Telegram • Canal</a>
+  </div>
+
+  <h2 style="margin-top:14px">Sobre</h2>
+  <div class="tip">Autor: Bellion — Kali-Lab CTF educativo. Simulaciones seguras para aprender defensiva.</div>
+</div>
+
+<!-- TERMINAL -->
+<div id="terminal" role="application" aria-label="Terminal educativa">
+  <span class="tip">Hola, soy Bellion. Bienvenido al Kali-Lab CTF educativo espero te diviertas y aprendas.<br>Escribe "help" para comenzar a aprender hacking ético y ganar logros.</span><br><br>
+  <div id="output" aria-live="polite"></div>
+  <div style="margin-top:12px;">
+    <span class="prompt">user@h4ck&gt;</span> <input id="input" type="text" placeholder='Ej: help  o  vuln xss' aria-label="Entrada de comando" />
+  </div>
+</div>
+
+<!-- OVERLAY para efectos grandes (ransomware/alertas) -->
+<div id="overlay" style="display:none; align-items:center;">
+  <div class="box" id="overlayBox"></div>
+</div>
+
+<script>
+/* ---------------------------
+   Variables y archivos simulados
+   --------------------------- */
+const output = document.getElementById('output');
+const input = document.getElementById('input');
+const achievementsDiv = document.getElementById('achievements');
+const xpDiv = document.getElementById('xp');
+const overlay = document.getElementById('overlay');
+const overlayBox = document.getElementById('overlayBox');
+
+let cwd = "/home/user";
+let user = "user";
+let isRoot = false;
+let xp = 0;
+let achievements = [];
+
+const files = {
+  "/home/user": ["secret.txt","notes.txt","flag1.txt"],
+  "/home/guest": ["readme.txt","flag2.txt"],
+  "/home/user/secret.txt": {flag:"FLAG{EDUCATIVE_HACK_01}",xp:50,desc:"Usuarios, emails y contraseñas."},
+  "/home/user/flag1.txt": {flag:"FLAG{EDUCATIVE_HACK_02}",xp:40,desc:"Archivos de configuración y logs."},
+  "/home/user/notes.txt": {flag:"FLAG{EDUCATIVE_HACK_NOTES}",xp:30,desc:"Notas educativas de comandos."},
+  "/home/guest/flag2.txt": {flag:"FLAG{EDUCATIVE_HACK_03}",xp:50,desc:"Usuarios invitados y documentación."},
+  "/home/guest/readme.txt": {flag:"FLAG{EDUCATIVE_HACK_README}",xp:20,desc:"Tips de navegación y seguridad."}
+};
+
+/* ---------------------------
+   UI helpers
+   --------------------------- */
+function updateSidebar(){
+  achievementsDiv.innerHTML = achievements.length ? achievements.map(a=>`<div class="achievement">🏆 ${a}</div>`).join("") : "Ningún logro desbloqueado aún.";
+  xpDiv.innerText = xp;
+}
+
+function printOutput(html){
+  const d = document.createElement('div');
+  d.innerHTML = html;
+  output.appendChild(d);
+  output.scrollTop = output.scrollHeight;
+}
+
+function gainXP(points, achievement){
+  xp += points;
+  if(achievement && !achievements.includes(achievement)) achievements.push(achievement);
+  updateSidebar();
+}
+
+/* typing effect (async) */
+function typeEffectToOutput(text, speed=30, cls=""){
+  return new Promise(resolve=>{
+    const line = document.createElement('div');
+    if(cls) line.className = cls;
+    output.appendChild(line);
+    output.scrollTop = output.scrollHeight;
+    let i = 0;
+    function tick(){
+      if(i < text.length){
+        line.innerHTML += text.charAt(i) === "\n" ? "<br>" : text.charAt(i);
+        i++;
+        output.scrollTop = output.scrollHeight;
+        setTimeout(tick, speed);
+      } else resolve();
+    }
+    tick();
+  });
+}
+
+/* small safe helper to simulate random data */
+function randWord(len=6){
+  const s = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let r="";
+  for(let i=0;i<len;i++) r += s[Math.floor(Math.random()*s.length)];
+  return r;
+}
+
+/* ---------------------------
+   EFFECTS: virus (simulados)
+   - IMPORTANT: nothing reads user keyboard or system files
+   --------------------------- */
+
+function effectTroyano(){
+  // simulate backdoor logs
+  const intro = `<span class="flag">Simulación Troyano</span><br><span class="tip">Riesgo real: backdoor / exfiltración de datos.</span>`;
+  printOutput(intro);
+  // show "backdoor" entries typing
+  (async ()=>{
+    await typeEffectToOutput("Instalando backdoor...\\n",35);
+    for(let i=0;i<6;i++){
+      await typeEffectToOutput(`[backdoor] connection from ${randWord(3)}.${randWord(2)}.${Math.floor(Math.random()*255)}.${Math.floor(Math.random()*255)}\\n`,8);
+    }
+    printOutput(`<span class="tip">Explicación: Un troyano se disfraza de app legítima y abre puertas traseras. En entornos reales puede permitir control remoto.</span>`);
+  })();
+  gainXP(20,"Troyano explorado");
+}
+
+function effectRansomware(){
+  // show terminal line and then overlay "locked"
+  printOutput(`<span class="flag">Simulación Ransomware</span><br><span class="tip">Riesgo real: cifrado masivo y pérdida de archivos si no hay backups.</span>`);
+  (async ()=>{
+    await typeEffectToOutput("Cifrando archivos...\n",35);
+    await typeEffectToOutput("-> documento.docx [OK]\n",20);
+    await typeEffectToOutput("-> fotos.zip [OK]\n",20);
+    // show overlay dramatic
+    overlayBox.innerHTML = `<div class="ransomware" style="padding:18px; border-radius:6px;">
+      🔒 TUS ARCHIVOS HAN SIDO CIFRADOS 🔒<br><br>
+      PAGA 5 BTC A: 1BellionFakeBTC1234567890abcd<br><br>
+      (ESTO ES UNA SIMULACIÓN EDUCATIVA — NO REAL TRANQUILO/A)
+    </div>
+    <div style="margin-top:12px; color:#ddd;">Explicación: El ransomware cifra datos y exige rescate. Protege con backups y buenos permisos.</div>
+    <div style="margin-top:12px;"><button onclick="closeOverlay()" style="padding:8px 12px;border-radius:6px;">Cerrar simulación</button></div>`;
+    overlay.style.display = "flex";
+  })();
+  gainXP(30,"Ransomware explorado");
+}
+
+function effectKeylogger(){
+  // IMPORTANT: do NOT listen to user's real keystrokes. Simulate captured keys.
+  printOutput(`<span class="flag">Simulación Keylogger</span><br><span class="tip">Riesgo real: registro de teclas (contraseñas, chats, etc.).</span>`);
+  (async ()=>{
+    await typeEffectToOutput("Iniciando registro de teclas (simulado)...\n",30);
+    let fakeEntries = [
+      "usuario=bellion",
+      "pass=TrickyP@ss123",
+      "email=ejemplo@correo.com",
+      "tarjeta=4111 11** **** 1111"
+    ];
+    for(let e of fakeEntries){
+      await typeEffectToOutput(`[capturado] ${e}\n`,25);
+    }
+    printOutput(`<span class="tip">Explicación: El keylogger real registra lo que el usuario escribe. Si ves contraseñas filtradas, cambia credenciales.</span>`);
+  })();
+  gainXP(20,"Keylogger explorado");
+}
+
+function effectGusano(){
+  printOutput(`<span class="flag">Simulación Gusano</span><br><span class="tip">Riesgo real: propagación automática entre equipos.</span>`);
+  let n = 1;
+  const id = setInterval(()=>{
+    printOutput(`📡 Infectando 192.168.0.${100+n} ... OK`);
+    n++;
+    if(n>6) clearInterval(id);
+  },650);
+  gainXP(18,"Gusano explorado");
+}
+
+/* ---------------------------
+   EFFECTS: vulnerabilidades (simuladas)
+   --------------------------- */
+
+function vulnXSS(){
+  // display and show a safe alert (educational)
+  printOutput(`<span class="flag">Simulación XSS</span><br><span class="tip">Riesgo real: ejecución de scripts en navegador, robo de cookies/sesiones.</span>`);
+  setTimeout(()=> alert("⚠️ XSS educativo: ejemplo de script inyectado (simulado)."), 800);
+  setTimeout(()=> printOutput(`<div class="tip">Explicación: XSS permite inyectar JavaScript en una página vulnerable. Evita sanitizar inputs y usar Content-Security-Policy.</div>`),1200);
+  gainXP(20,"XSS explorado");
+}
+
+async function vulnSQLi(){
+  printOutput(`<span class="flag">Simulación SQL Injection</span><br><span class="tip">Riesgo real: extracción o borrado de datos de bases de datos.</span>`);
+  await typeEffectToOutput("Input malicioso: ' OR '1'='1\n",25);
+  await typeEffectToOutput("Consulta ejecutada: SELECT * FROM users WHERE user = '' OR '1'='1';\n",20);
+  await typeEffectToOutput("Resultado: \n",25);
+  await typeEffectToOutput("id | user    | email\n1  | admin   | admin@site.test\n2  | alice   | alice@site.test\n3  | bob     | bob@site.test\n",12,"");
+  printOutput(`<div class="tip">Explicación: En ambientes reales un atacante puede extraer tablas enteras. Usa consultas parametrizadas (prepared statements).</div>`);
+  gainXP(25,"SQLi explorado");
+}
+
+async function vulnRCE(){
+  printOutput(`<span class="flag">Simulación RCE</span><br><span class="tip">Riesgo real: ejecutar comandos remotos en servidor.</span>`);
+  await typeEffectToOutput("payload enviado: ; whoami; ls /root\n",25);
+  await typeEffectToOutput("Respuesta simulada:\n",25);
+  await typeEffectToOutput("root\nsecret-data.txt\nbackup.tar.gz\n",18);
+  printOutput(`<div class="tip">Explicación: RCE permite ejecutar código arbitrario. Mantén validación estricta y permisos mínimos.</div>`);
+  gainXP(30,"RCE explorado");
+}
+
+function vulnPathTraversal(){
+  printOutput(`<span class="flag">Simulación Path Traversal</span><br><span class="tip">Riesgo real: lectura de archivos fuera del directorio permitido.</span>`);
+  // Show fake /etc/passwd (safe, fabricated)
+  const passwd = `<div class="passwd">root:x:0:0:root:/root:/bin/bash<br>daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin<br>user:x:1000:1000:user:/home/user:/bin/bash</div>`;
+  printOutput(`Intento: /../../etc/passwd<br>${passwd}`);
+  printOutput(`<div class="tip">Explicación: Un path traversal permite acceder a archivos sensibles. Normaliza rutas y evita usar direct user paths.</div>`);
+  gainXP(18,"Path traversal explorado");
+}
+
+function vulnMisconfiguracion(){
+  printOutput(`<span class="flag">Simulación Misconfiguración</span><br><span class="tip">Riesgo real: paneles abiertos, permisos laxos, datos expuestos.</span>`);
+  printOutput(`<div class="error">[ADVERTENCIA] Panel admin accesible en /admin sin auth</div>`);
+  printOutput(`<div class="tip">Explicación: revisa accesos públicos, desactiva servicios innecesarios y aplica autenticación fuerte.</div>`);
+  gainXP(12,"Misconfiguración explorada");
+}
+
+/* ---------------------------
+   Comandos básicos y dispatcher
+   --------------------------- */
+
+function handleCommand(cmdRaw){
+  if(!cmdRaw) return;
+  const cmd = cmdRaw.trim();
+  const args = cmd.split(/\s+/);
+  const main = args[0].toLowerCase();
+
+  // print the prompt + command
+  printOutput(`<span class="prompt">${user}@kali&gt;</span> <span class="command">${escapeHtml(cmd)}</span>`);
+
+  // routing
+  if(main === 'help'){
+    printOutput(`
+      Comandos y función:<br>
+      <strong>ls</strong>, <strong>cd [dir]</strong>, <strong>cat [file]</strong>, <strong>pwd</strong>, <strong>whoami</strong>, <strong>sudo su</strong><br>
+      <strong>scan</strong>, <strong>hack</strong>, <strong>ping [host]</strong>, <strong>nmap [host]</strong>, <strong>traceroute [host]</strong><br>
+      <strong>virus [troyano|ransomware|keylogger|gusano]</strong><br>
+      <strong>vuln [xss|sql-injection|rce|path-traversal|misconfiguracion]</strong><br>
+      <strong>clear</strong>, <strong>exit</strong>
+    `);
+    return;
+  }
+
+  // simple commands
+  if(main === 'ls'){
+    const list = files[cwd] ? files[cwd].join(' | ') : '';
+    printOutput(`${list}<br><span class="tip">Tip: ls lista archivos y carpetas.</span>`);
+    gainXP(5,"Exploración de directorios");
+    return;
+  }
+
+  if(main === 'cd'){
+    if(args[1]){
+      let path = args[1] === '..' ? cwd.split('/').slice(0,-1).join('/') || '/' : '/home/' + args[1];
+      if(files[path]){ cwd = path; printOutput(`Directorio cambiado a ${cwd}`); gainXP(5,"Navegación de directorios"); }
+      else printOutput(`No existe el directorio: ${escapeHtml(args[1])}`);
+    } else printOutput("cd: se requiere argumento");
+    return;
+  }
+
+  if(main === 'cat'){
+    if(args[1]){
+      let name = args[1].includes('.') ? args[1] : args[1]+'.txt';
+      let path = cwd + '/' + name;
+      if(files[path]){ printOutput(`<span class="flag">${files[path].flag}</span> - ${files[path].desc}`); gainXP(files[path].xp,"Archivo desbloqueado: "+name); }
+      else printOutput(`Archivo no encontrado: ${escapeHtml(args[1])}`);
+    } else printOutput("cat: se requiere archivo");
+    return;
+  }
+
+  if(main === 'pwd'){ printOutput(cwd); return; }
+  if(main === 'whoami'){ printOutput(isRoot ? 'root' : user); return; }
+
+  if(main === 'sudo'){
+    if(args[1] === 'su'){ isRoot = true; user='root'; printOutput(`Ahora eres <span class="flag">root</span><br><span class="flag">FLAG{EDUCATIVE_HACK_ROOT}</span>`); gainXP(50,"Escalada a root"); }
+    else printOutput(`Comando no encontrado: '${escapeHtml(cmd)}'`);
+    return;
+  }
+
+  if(main === 'scan'){
+    printOutput(`Host: <span class="flag">192.168.0.2</span> - Puertos: 22,80,443<br>Host: <span class="flag">10.0.0.5</span> - Puertos: 21,22,3306`);
+    gainXP(30,"Escaneo de red");
+    return;
+  }
+
+  if(main === 'hack'){
+    printOutput("Hackeo ético simulado: intento de escalada controlada...");
+    gainXP(40,"Hackeo ético simulado");
+    return;
+  }
+
+  if(main === 'ping'){
+    if(args[1]){ printOutput(`Ping a ${escapeHtml(args[1])} simulado: 32 bytes from ${escapeHtml(args[1])}: icmp_seq=1 ttl=64 time=12.3 ms`); gainXP(5,"Ping"); }
+    else printOutput("ping: se requiere host");
+    return;
+  }
+
+  if(main === 'nmap'){
+    if(args[1]){ printOutput(`NMAP simulado a ${escapeHtml(args[1])}: 22/tcp open ssh, 80/tcp open http`); gainXP(15,"NMAP"); }
+    else printOutput("nmap: se requiere host");
+    return;
+  }
+
+  if(main === 'traceroute'){
+    if(args[1]){ printOutput(`Traceroute simulado a ${escapeHtml(args[1])}: 1 192.168.0.1 2 10.0.0.1 3 ${escapeHtml(args[1])}`); gainXP(10,"Traceroute"); }
+    else printOutput("traceroute: se requiere host");
+    return;
+  }
+
+  if(main === 'netstat'){
+    printOutput("Conexiones activas:<br>tcp 0 0 192.168.0.2:443 ESTABLISHED");
+    gainXP(10,"Netstat");
+    return;
+  }
+
+  // Virus dispatcher (safe visual only)
+  if(main === 'virus'){
+    if(!args[1]){ printOutput("virus: se requiere tipo"); return; }
+    const t = args[1].toLowerCase();
+    if(t === 'troyano') effectTroyano();
+    else if(t === 'ransomware') effectRansomware();
+    else if(t === 'keylogger') effectKeylogger();
+    else if(t === 'gusano') effectGusano();
+    else printOutput(`Virus educativo no definido: ${escapeHtml(t)}`);
+    return;
+  }
+
+  // Vulnerability dispatcher
+  if(main === 'vuln'){
+    if(!args[1]){ printOutput("vuln: se requiere tipo"); return; }
+    const v = args[1].toLowerCase();
+    if(v === 'xss') vulnXSS();
+    else if(v === 'sql-injection' || v === 'sqli') vulnSQLi();
+    else if(v === 'rce') vulnRCE();
+    else if(v === 'path-traversal') vulnPathTraversal();
+    else if(v === 'misconfiguracion') vulnMisconfiguracion();
+    else printOutput(`Vulnerabilidad educativa no definida: ${escapeHtml(v)}`);
+    return;
+  }
+
+  if(main === 'clear'){ output.innerHTML=''; return; }
+  if(main === 'exit'){ printOutput("Cerrando Kali-Lab educativo..."); return; }
+
+  // not found
+  printOutput(`Comando no encontrado: '${escapeHtml(cmd)}'`);
+}
+
+/* sanitize small outputs to avoid accidental HTML injection in display */
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g, function(m){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[m]; });
+}
+
+/* overlay control */
+function closeOverlay(){ overlay.style.display='none'; overlayBox.innerHTML=''; }
+
+/* input handler */
+input.addEventListener('keydown', function(e){
+  if(e.key === 'Enter'){
+    const val = input.value.trim();
+    if(val){
+      handleCommand(val);
+      input.value = '';
+    }
+  }
+});
+
+/* initialize */
+printOutput(`<div class="tip">Terminal lista — escribe "help" para ver comandos. Esta es una simulación educativa segura.</div>`);
+updateSidebar();
+
+</script>
+</body>
+</html>
